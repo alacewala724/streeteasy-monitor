@@ -154,18 +154,13 @@ function updateSeen(seen, listings) {
 // Notifications
 // ---------------------------------------------------------------------------
 async function sendEmail(newListings) {
-  const to   = process.env.NOTIFY_EMAIL;
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const port = parseInt(process.env.SMTP_PORT || '587', 10);
+  const to     = process.env.NOTIFY_EMAIL;
+  const apiKey = process.env.RESEND_API_KEY;
 
-  if (!to || !host || !user || !pass) {
+  if (!to || !apiKey) {
     console.log('  Email not configured — skipping notification');
     return;
   }
-
-  const transporter = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
 
   function fmtListing(l, i) {
     const fee   = l.noFee ? '✓ No fee' : 'Fee';
@@ -190,7 +185,26 @@ async function sendEmail(newListings) {
   const subject = `🏠 ${newListings.length} new apartment${newListings.length === 1 ? '' : 's'}${flagSuffix}`;
   const text = `${subject}\n\n${sections.join('\n\n')}`;
 
-  await transporter.sendMail({ from: user, to, subject, text });
+  const https = require('https');
+  const body  = JSON.stringify({ from: 'StreetEasy Monitor <onboarding@resend.dev>', to, subject, text });
+
+  await new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: 'api.resend.com', path: '/emails', method: 'POST',
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+    }, res => {
+      let d = '';
+      res.on('data', c => d += c);
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) resolve();
+        else reject(new Error(`Resend error ${res.statusCode}: ${d}`));
+      });
+    });
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+
   console.log(`  Email sent to ${to}`);
 }
 
