@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreetEasy Monitor</title>
+<script>
+  const _gmReady = new Promise(r => { window._gmCallback = r; });
+</script>
+<script async src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBNFfepmP0Idf5OBORR1g2oWkQE_-PM0VU&libraries=marker&callback=_gmCallback"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f5f5f5;
+    --surface:   #ffffff;
+    --border:    #e0e0e0;
+    --text:      #1a1a1a;
+    --muted:     #666;
+    --accent:    #2563eb;
+    --accent-bg: #eff6ff;
+    --green:     #16a34a;
+    --green-bg:  #f0fdf4;
+    --yellow:    #ca8a04;
+    --yellow-bg: #fefce8;
+    --red:       #dc2626;
+    --red-bg:    #fef2f2;
+    --gray-bg:   #f3f4f6;
+    --sidebar-w: 220px;
+    --radius:    8px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #0f0f0f;
+      --surface:   #1a1a1a;
+      --border:    #2a2a2a;
+      --text:      #f0f0f0;
+      --muted:     #888;
+      --accent-bg: #1e3a5f;
+      --green-bg:  #052e16;
+      --yellow-bg: #1c1500;
+      --red-bg:    #2d0a0a;
+      --gray-bg:   #252525;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-size: 14px;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  header h1 { font-size: 16px; font-weight: 700; flex: 1; }
+  header h1 span { color: var(--accent); }
+
+  .btn {
+    padding: 6px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background .15s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--gray-bg); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { opacity: .9; }
+  .btn.danger  { color: var(--red); border-color: var(--red-bg); }
+  .btn.danger:hover { background: var(--red-bg); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* ── Layout ── */
+  .layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  aside {
+    width: var(--sidebar-w);
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+  .sidebar-section { padding: 12px 12px 4px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+  .sidebar-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    margin: 1px 6px;
+    cursor: pointer;
+    color: var(--text);
+    transition: background .1s;
+    font-size: 13px;
+  }
+  .sidebar-item:hover { background: var(--gray-bg); }
+  .sidebar-item.active { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .sidebar-item .badge {
+    margin-left: auto;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 99px;
+    min-width: 20px;
+    text-align: center;
+  }
+  .sidebar-item .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+  }
+  .sidebar-item .dot.off { background: var(--muted); }
+
+  .sidebar-divider { border: none; border-top: 1px solid var(--border); margin: 6px 12px; }
+
+  /* ── Main ── */
+  main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ── Filter bar ── */
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .filter-bar select, .filter-bar input {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .filter-bar label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  /* ── Cards ── */
+  .cards { display: flex; flex-direction: column; gap: 12px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color .15s;
+  }
+  .card:hover { border-color: var(--accent); }
+  .card.dismissed { opacity: .45; }
+  .card.saved { border-left: 3px solid var(--green); }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .card-price {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .card-info { flex: 1; min-width: 0; }
+  .card-address {
+    font-weight: 600;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-neighborhood { color: var(--muted); font-size: 13px; }
+
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .tag {
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--gray-bg);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .tag.green  { background: var(--green-bg);  color: var(--green);  }
+  .tag.yellow { background: var(--yellow-bg); color: var(--yellow); }
+  .tag.blue   { background: var(--accent-bg); color: var(--accent); }
+  .tag.gold   { background: #fffbeb; color: #d97706; }
+
+  .card.must-see  { border-left: 3px solid #d97706; }
+  .card.important { border-left: 3px solid var(--accent); }
+  .card-ai-reason { font-size: 12px; color: var(--muted); font-style: italic; margin-top: 1px; }
+
+  .card-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card-actions .btn { font-size: 12px; padding: 4px 10px; }
+
+  /* ── Empty state ── */
+  .empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+  }
+  .empty .icon { font-size: 40px; margin-bottom: 12px; }
+  .empty p { font-size: 15px; }
+  .empty small { font-size: 13px; display: block; margin-top: 6px; }
+
+  /* ── Search detail ── */
+  .detail-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .detail-header h2 { flex: 1; font-size: 18px; }
+
+  .filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+
+  /* ── Add search form ── */
+  .form-section { max-width: 560px; }
+  .form-section h2 { font-size: 18px; margin-bottom: 20px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  .field input, .field select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .field small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .row { display: flex; gap: 12px; }
+  .row .field { flex: 1; }
+
+  .checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .checkbox-grid label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: normal;
+    cursor: pointer;
+  }
+  .checkbox-grid input[type=checkbox] { width: auto; }
+
+  /* ── Status bar ── */
+  footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  footer .pulse {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  footer .pulse.idle { background: var(--muted); animation: none; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .4; }
+  }
+  footer strong { color: var(--text); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed;
+    bottom: 56px;
+    right: 20px;
+    background: var(--text);
+    color: var(--bg);
+    padding: 10px 16px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    opacity: 0;
+    transition: opacity .25s;
+    pointer-events: none;
+    z-index: 100;
+    max-width: 320px;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ── Spinner ── */
+  .spin {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Map ── */
+  #mapContainer {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  #mapContainer.visible { display: block; }
+  .btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ── Map pins ── */
+  .gm-pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; filter: drop-shadow(0 2px 6px rgba(0,0,0,.28)); }
+  .gm-pin:hover .pin-bubble { transform: scale(1.1); }
+  .pin-bubble { color: #fff; padding: 6px 11px; border-radius: 20px; font-size: 13px; font-weight: 700; white-space: nowrap; line-height: 1; transition: transform .15s; }
+  .pin-tail { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid; }
+
+  /* ── Info window card ── */
+  .iw-card { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 2px 2px 4px; min-width: 210px; max-width: 270px; }
+  .iw-price { font-size: 22px; font-weight: 800; line-height: 1; }
+  .iw-mo    { font-size: 13px; font-weight: 500; color: #888; }
+  .iw-addr  { font-weight: 600; font-size: 14px; margin: 6px 0 2px; }
+  .iw-hood  { font-size: 12px; color: #777; margin-bottom: 8px; }
+  .iw-tags  { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .iw-tag   { background: #f3f4f6; color: #555; font-size: 12px; padding: 2px 8px; border-radius: 99px; font-weight: 500; }
+  .iw-tag.green  { background: #f0fdf4; color: #16a34a; }
+  .iw-tag.yellow { background: #fefce8; color: #ca8a04; }
+  .iw-avail   { font-size: 12px; color: #888; margin-bottom: 8px; }
+  .iw-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .iw-link    { display: inline-block; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 6px 14px; border-radius: 8px; white-space: nowrap; }
+  .iw-link:hover { opacity: .88; }
+  .iw-notion-btn { background: #000; color: #fff; border: none; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .iw-notion-btn:hover { opacity: .8; }
+  .iw-notion-btn:disabled { opacity: .5; cursor: default; }
+
+  @media (max-width: 640px) {
+    aside { width: 180px; }
+    .card-price { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🏠 StreetEasy <span>Monitor</span></h1>
+  <button class="btn" id="runNowBtn" onclick="runNow()">Run Now</button>
+  <button class="btn" id="scoreAllBtn" onclick="scoreAll()">✨ Score All</button>
+  <button class="btn primary" onclick="showView('add')">+ Add Search</button>
+</header>
+
+<div class="layout">
+  <aside id="sidebar">
+    <div class="sidebar-section">Views</div>
+    <div class="sidebar-item active" data-view="new" onclick="showView('new')">
+      🆕 New Listings
+      <span class="badge" id="newBadge" style="display:none"></span>
+    </div>
+    <div class="sidebar-item" data-view="all" onclick="showView('all')">📋 All Results</div>
+    <div class="sidebar-item" data-view="add" onclick="showView('add')">➕ Add Search</div>
+    <hr class="sidebar-divider">
+    <div class="sidebar-section">Saved Searches</div>
+    <div id="searchList"></div>
+  </aside>
+
+  <main style="position:relative">
+    <!-- New listings view -->
+    <div class="view active" id="view-new">
+      <div class="filter-bar">
+        <select id="filterSearch" onchange="renderNewListings()">
+          <option value="">All searches</option>
+        </select>
+        <select id="filterSort" onchange="renderNewListings()">
+          <option value="foundAt">Newest found</option>
+          <option value="price-asc">Price ↑</option>
+          <option value="price-desc">Price ↓</option>
+          <option value="available">Available date</option>
+        </select>
+        <select id="filterFlag" onchange="renderNewListings()">
+          <option value="">All listings</option>
+          <option value="must-see">⭐ Must-see</option>
+          <option value="important">✅ Important+</option>
+        </select>
+        <label>
+          <input type="checkbox" id="showDismissed" onchange="renderNewListings()">
+          Show dismissed
+        </label>
+        <button class="btn map-toggle-btn" id="mapBtn-new" onclick="toggleMap('new')" style="margin-left:auto">🗺 Map</button>
+      </div>
+      <div class="cards" id="newCards"></div>
+    </div>
+
+    <!-- All results view -->
+    <div class="view" id="view-all">
+      <div class="filter-bar">
+        <select id="allFilterSearch" onchange="renderAllListings()">
+          <option value="">All searches</option>
+        </select>
+        <select id="allFilterSort" onchange="renderAllListings()">
+          <option value="foundAt">Newest found</option>
+          <option value="price-asc">Price ↑</option>
+          <option value="price-desc">Price ↓</option>
+        </select>
+        <select id="allFilterFlag" onchange="renderAllListings()">
+          <option value="">All listings</option>
+          <option value="must-see">⭐ Must-see</option>
+          <option value="important">✅ Important+</option>
+        </select>
+        <button class="btn map-toggle-btn" id="mapBtn-all" onclick="toggleMap('all')" style="margin-left:auto">🗺 Map</button>
+      </div>
+      <div class="cards" id="allCards"></div>
+    </div>
+
+    <!-- Search detail view -->
+    <div class="view" id="view-search-detail">
+      <div class="detail-header">
+        <button class="btn" onclick="showView('new')">← Back</button>
+        <h2 id="detailName"></h2>
+        <button class="btn" id="detailToggle" onclick="toggleSearch()"></button>
+        <button class="btn map-toggle-btn" id="mapBtn-detail" onclick="toggleMap('detail')">🗺 Map</button>
+        <button class="btn danger" onclick="deleteSearch()">Delete</button>
+      </div>
+      <div class="filter-pills" id="detailFilters"></div>
+      <div class="cards" id="detailCards"></div>
+    </div>
+
+    <!-- Shared map overlay (covers main when active) -->
+    <div id="mapContainer"><div id="map" style="height:100%"></div></div>
+
+    <!-- Add search view -->
+    <div class="view" id="view-add">
+      <div class="form-section">
+        <h2 id="formTitle">Add Saved Search</h2>
+        <div class="field">
+          <label>Name</label>
+          <input type="text" id="sName" placeholder="e.g. West Village 2BR under $6k">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Min Price</label>
+            <input type="number" id="sMinPrice" placeholder="5000" step="100">
+          </div>
+          <div class="field">
+            <label>Max Price</label>
+            <input type="number" id="sMaxPrice" placeholder="6000" step="100">
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Min Bedrooms</label>
+            <select id="sMinBeds">
+              <option value="">Any</option>
+              <option value="0">Studio (0)</option>
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Max Bedrooms</label>
+            <select id="sMaxBeds">
+              <option value="">Any</option>
+              <option value="0">Studio (0)</option>
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Available After</label>
+            <input type="date" id="sAvailAfter">
+            <small>e.g. 2026-06-01</small>
+          </div>
+          <div class="field">
+            <label>Available Before</label>
+            <input type="date" id="sAvailBefore">
+            <small>e.g. 2026-06-30</small>
+          </div>
+        </div>
+        <div class="field">
+          <label>Neighborhoods</label>
+          <div class="checkbox-grid" id="areaGrid"></div>
+          <small>Leave all unchecked to search all of Manhattan/Brooklyn</small>
+        </div>
+        <div class="field">
+          <label>Amenities</label>
+          <div class="checkbox-grid" id="amenityGrid"></div>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:8px;font-weight:normal;cursor:pointer">
+            <input type="checkbox" id="sNoFee"> No-fee only
+          </label>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:8px">
+          <button class="btn primary" onclick="saveSearch()">Save Search</button>
+          <button class="btn" onclick="showView('new')">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer>
+  <div class="pulse idle" id="statusDot"></div>
+  <span id="statusText">Loading...</span>
+  <span style="margin-left:auto" id="statsText"></span>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let searches  = [];
+let results   = [];
+let monStatus = {};
+let currentSearchDetail = null;
+let editingSearchId = null;
+
+const AREAS = [
+  'EAST_VILLAGE','WEST_VILLAGE','GREENWICH_VILLAGE','NOHO','NOLITA',
+  'LOWER_EAST_SIDE','SOHO','CHELSEA','WEST_CHELSEA','FLATIRON','NOMAD',
+  'GRAMERCY_PARK','KIPS_BAY','MURRAY_HILL','HELLS_KITCHEN','UPPER_WEST_SIDE',
+  'UPPER_EAST_SIDE','WILLIAMSBURG','GREENPOINT','BUSHWICK','PARK_SLOPE',
+  'BROOKLYN_HEIGHTS','DUMBO','ASTORIA','LONG_ISLAND_CITY',
+];
+
+const AMENITIES = [
+  'WASHER_DRYER','DISHWASHER','CENTRAL_AC','DOORMAN','ELEVATOR',
+  'GYM','POOL','PRIVATE_OUTDOOR_SPACE','LAUNDRY','PARKING',
+  'STORAGE_SPACE','SMOKE_FREE',
+];
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+async function init() {
+  buildAreaGrid();
+  buildAmenityGrid();
+  await Promise.all([fetchSearches(), fetchResults(), fetchStatus()]);
+  renderSidebar();
+  renderNewListings();
+  renderAllListings();
+  populateFilterDropdowns();
+  updateFooter();
+  setInterval(async () => { await Promise.all([fetchResults(), fetchStatus()]); renderNewListings(); renderAllListings(); updateFooter(); updateBadge(); }, 30000);
+}
+
+function buildAreaGrid() {
+  document.getElementById('areaGrid').innerHTML = AREAS.map(a =>
+    `<label><input type="checkbox" name="area" value="${a}"> ${fmt(a)}</label>`
+  ).join('');
+}
+
+function buildAmenityGrid() {
+  document.getElementById('amenityGrid').innerHTML = AMENITIES.map(a =>
+    `<label><input type="checkbox" name="amenity" value="${a}"> ${fmt(a)}</label>`
+  ).join('');
+}
+
+function fmt(s) {
+  return s.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+async function fetchSearches() {
+  try { searches = await (await fetch('/api/searches')).json(); } catch {}
+}
+
+async function fetchResults() {
+  try { results = await (await fetch('/api/results')).json(); } catch {}
+}
+
+async function fetchStatus() {
+  try { monStatus = await (await fetch('/api/monitor/status')).json(); } catch {}
+}
+
+// ---------------------------------------------------------------------------
+// Sidebar
+// ---------------------------------------------------------------------------
+function renderSidebar() {
+  const el = document.getElementById('searchList');
+  if (!searches.length) {
+    el.innerHTML = '<div style="padding:8px 12px;font-size:12px;color:var(--muted)">No searches yet</div>';
+    return;
+  }
+  el.innerHTML = searches.map(s => {
+    const newCount = results.filter(r => r.searchId === s.id && !r.dismissed).length;
+    return `<div class="sidebar-item" data-search="${s.id}" onclick="showSearchDetail('${s.id}')">
+      <div class="dot${s.enabled ? '' : ' off'}"></div>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc(s.name)}</span>
+      ${newCount ? `<span class="badge">${newCount}</span>` : ''}
+    </div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+function showView(name) {
+  closeMap();
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.sidebar-item[data-view]').forEach(i => i.classList.remove('active'));
+  document.querySelectorAll('.sidebar-item[data-search]').forEach(i => i.classList.remove('active'));
+
+  const view = document.getElementById(`view-${name}`);
+  if (view) view.classList.add('active');
+
+  const sidebarItem = document.querySelector(`.sidebar-item[data-view="${name}"]`);
+  if (sidebarItem) sidebarItem.classList.add('active');
+
+  if (name === 'add') resetForm();
+}
+
+function showSearchDetail(id) {
+  closeMap();
+  currentSearchDetail = searches.find(s => s.id === id);
+  if (!currentSearchDetail) return;
+
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-search-detail').classList.add('active');
+  document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+  document.querySelector(`.sidebar-item[data-search="${id}"]`)?.classList.add('active');
+
+  document.getElementById('detailName').textContent = currentSearchDetail.name;
+  const tog = document.getElementById('detailToggle');
+  tog.textContent = currentSearchDetail.enabled ? 'Pause' : 'Enable';
+  tog.className   = 'btn' + (currentSearchDetail.enabled ? '' : ' primary');
+
+  // Filter pills
+  const f = currentSearchDetail.filters || {};
+  const pills = [];
+  if (f.areas?.length)     pills.push(...f.areas.map(a => fmt(a)));
+  if (f.minPrice)          pills.push(`$${f.minPrice.toLocaleString()}+`);
+  if (f.maxPrice)          pills.push(`up to $${f.maxPrice.toLocaleString()}`);
+  if (f.minBedrooms != null) pills.push(`${f.minBedrooms}+ BR`);
+  if (f.amenities?.length) pills.push(...f.amenities.map(a => fmt(a)));
+  if (f.noFee)             pills.push('No fee');
+  document.getElementById('detailFilters').innerHTML = pills.map(p => `<span class="tag blue">${esc(p)}</span>`).join('');
+
+  // Results for this search
+  const res = results.filter(r => r.searchId === id).sort((a, b) => new Date(b.foundAt) - new Date(a.foundAt));
+  document.getElementById('detailCards').innerHTML = res.length
+    ? res.map(l => cardHTML(l)).join('')
+    : '<div class="empty"><div class="icon">🔍</div><p>No results yet</p><small>Run the monitor to fetch listings</small></div>';
+}
+
+// ---------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------
+function sortResults(arr, sortVal) {
+  return [...arr].sort((a, b) => {
+    if (sortVal === 'price-asc')  return a.price - b.price;
+    if (sortVal === 'price-desc') return b.price - a.price;
+    if (sortVal === 'available')  return (a.availableAt || '').localeCompare(b.availableAt || '');
+    return new Date(b.foundAt) - new Date(a.foundAt);
+  });
+}
+
+function renderNewListings() {
+  const searchFilter   = document.getElementById('filterSearch').value;
+  const sortVal        = document.getElementById('filterSort').value;
+  const showDismissed  = document.getElementById('showDismissed').checked;
+  const flagFilter     = document.getElementById('filterFlag').value;
+
+  let filtered = results.filter(r => !r.dismissed || showDismissed);
+  if (searchFilter) filtered = filtered.filter(r => r.searchId === searchFilter);
+  if (flagFilter === 'must-see')  filtered = filtered.filter(r => r.aiFlag === 'must-see');
+  if (flagFilter === 'important') filtered = filtered.filter(r => r.aiFlag === 'must-see' || r.aiFlag === 'important');
+  filtered = sortResults(filtered, sortVal);
+
+  const el = document.getElementById('newCards');
+  el.innerHTML = filtered.length
+    ? filtered.map(l => cardHTML(l)).join('')
+    : `<div class="empty"><div class="icon">🎉</div><p>No new listings</p><small>Run Now to check for new apartments</small></div>`;
+
+  updateBadge();
+}
+
+function renderAllListings() {
+  const searchFilter = document.getElementById('allFilterSearch').value;
+  const sortVal      = document.getElementById('allFilterSort').value;
+  const flagFilter   = document.getElementById('allFilterFlag').value;
+
+  let filtered = [...results];
+  if (searchFilter) filtered = filtered.filter(r => r.searchId === searchFilter);
+  if (flagFilter === 'must-see')  filtered = filtered.filter(r => r.aiFlag === 'must-see');
+  if (flagFilter === 'important') filtered = filtered.filter(r => r.aiFlag === 'must-see' || r.aiFlag === 'important');
+  filtered = sortResults(filtered, sortVal);
+
+  const el = document.getElementById('allCards');
+  el.innerHTML = filtered.length
+    ? filtered.map(l => cardHTML(l)).join('')
+    : `<div class="empty"><div class="icon">📋</div><p>No results yet</p></div>`;
+}
+
+function cardHTML(l) {
+  const price   = `$${(l.price || 0).toLocaleString()}`;
+  const beds    = l.bedrooms === 0 ? 'Studio' : `${l.bedrooms}BR`;
+  const baths   = `${l.bathrooms}BA`;
+  const sqft    = l.sqft ? `${l.sqft.toLocaleString()} sqft` : null;
+  const avail   = l.availableAt ? `Avail ${l.availableAt}` : null;
+  const search  = searches.find(s => s.id === l.searchId);
+
+  const flagTag = l.aiFlag === 'must-see'  ? `<span class="tag gold">⭐ Must-see</span>`  :
+                  l.aiFlag === 'important' ? `<span class="tag blue">✅ Important</span>` : '';
+
+  const tags = [
+    flagTag,
+    l.noFee        ? `<span class="tag green">✓ No fee</span>` : `<span class="tag">Fee</span>`,
+    `<span class="tag">${beds}/${baths}</span>`,
+    sqft  ? `<span class="tag">${sqft}</span>` : '',
+    avail ? `<span class="tag">${esc(avail)}</span>` : '',
+    l.monthsFree   ? `<span class="tag yellow">${l.monthsFree} mo free</span>` : '',
+    l.savedToNotion? `<span class="tag green">✓ Notion</span>` : '',
+    search         ? `<span class="tag blue">${esc(search.name)}</span>` : '',
+  ].filter(Boolean).join('');
+
+  const aiReason = l.aiReason ? `<div class="card-ai-reason">${esc(l.aiReason)}</div>` : '';
+
+  const classes = ['card',
+    l.aiFlag === 'must-see'  ? 'must-see'  : '',
+    l.aiFlag === 'important' ? 'important' : '',
+    l.dismissed    ? 'dismissed' : '',
+    l.savedToNotion? 'saved'     : '',
+  ].filter(Boolean).join(' ');
+
+  return `<div class="${classes}" id="card-${esc(l.id)}">
+    <div class="card-top">
+      <div class="card-price">${price}</div>
+      <div class="card-info">
+        <div class="card-address">${esc(l.address)}</div>
+        <div class="card-neighborhood">${esc(l.neighborhood)}</div>
+        ${aiReason}
+      </div>
+    </div>
+    <div class="card-meta">${tags}</div>
+    <div class="card-actions">
+      <a href="${esc(l.url)}" target="_blank" rel="noopener" class="btn">Open ↗</a>
+      ${!l.savedToNotion ? `<button class="btn primary" onclick="saveToNotion('${esc(l.id)}')">Save to Notion</button>` : ''}
+      ${!l.dismissed
+        ? `<button class="btn" onclick="dismiss('${esc(l.id)}')">Dismiss</button>`
+        : `<span style="font-size:12px;color:var(--muted)">Dismissed</span>`}
+    </div>
+  </div>`;
+}
+
+function updateBadge() {
+  const count = results.filter(r => !r.dismissed).length;
+  const badge = document.getElementById('newBadge');
+  badge.textContent = count;
+  badge.style.display = count > 0 ? '' : 'none';
+}
+
+function populateFilterDropdowns() {
+  const opts = searches.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  document.getElementById('filterSearch').innerHTML    = `<option value="">All searches</option>${opts}`;
+  document.getElementById('allFilterSearch').innerHTML = `<option value="">All searches</option>${opts}`;
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+async function dismiss(id) {
+  await fetch(`/api/results/${id}/dismiss`, { method: 'POST' });
+  const item = results.find(r => r.id === id);
+  if (item) { item.dismissed = true; item.dismissedAt = new Date().toISOString(); }
+  renderNewListings();
+  renderAllListings();
+  renderSidebar();
+  toast('Dismissed');
+}
+
+async function saveToNotion(id) {
+  const btn = document.querySelector(`#card-${id} .btn.primary`);
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Saving…'; }
+  try {
+    const res = await fetch(`/api/results/${id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    const item = results.find(r => r.id === id);
+    if (item) item.savedToNotion = true;
+    renderNewListings();
+    renderAllListings();
+    toast('✓ Saved to Notion');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save to Notion'; }
+    toast('Error: ' + e.message, true);
+  }
+}
+
+async function runNow() {
+  const btn = document.getElementById('runNowBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Running…';
+  try {
+    const res  = await fetch('/api/monitor/run', { method: 'POST' });
+    const data = await res.json();
+    if (data.skipped) { toast('Already running'); return; }
+    await Promise.all([fetchResults(), fetchStatus()]);
+    renderNewListings();
+    renderAllListings();
+    renderSidebar();
+    updateFooter();
+    populateFilterDropdowns();
+    toast(`✓ Done — ${data.newCount} new listing${data.newCount === 1 ? '' : 's'}`);
+  } catch (e) {
+    toast('Run failed: ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Run Now';
+  }
+}
+
+async function toggleSearch() {
+  if (!currentSearchDetail) return;
+  const updated = { ...currentSearchDetail, enabled: !currentSearchDetail.enabled };
+  await fetch(`/api/searches/${currentSearchDetail.id}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updated),
+  });
+  await fetchSearches();
+  renderSidebar();
+  showSearchDetail(currentSearchDetail.id);
+}
+
+async function deleteSearch() {
+  if (!currentSearchDetail) return;
+  if (!confirm(`Delete "${currentSearchDetail.name}"?`)) return;
+  await fetch(`/api/searches/${currentSearchDetail.id}`, { method: 'DELETE' });
+  await fetchSearches();
+  renderSidebar();
+  populateFilterDropdowns();
+  showView('new');
+  toast('Search deleted');
+}
+
+// ---------------------------------------------------------------------------
+// Add search form
+// ---------------------------------------------------------------------------
+function resetForm() {
+  editingSearchId = null;
+  document.getElementById('formTitle').textContent = 'Add Saved Search';
+  document.getElementById('sName').value = '';
+  document.getElementById('sMinPrice').value = '';
+  document.getElementById('sMaxPrice').value = '';
+  document.getElementById('sMinBeds').value = '2';
+  document.getElementById('sMaxBeds').value = '2';
+  document.getElementById('sNoFee').checked = false;
+  document.getElementById('sAvailAfter').value = '';
+  document.getElementById('sAvailBefore').value = '';
+  document.querySelectorAll('#areaGrid input, #amenityGrid input').forEach(i => i.checked = false);
+}
+
+async function saveSearch() {
+  const name = document.getElementById('sName').value.trim();
+  if (!name) { toast('Please enter a search name', true); return; }
+
+  const filters = {};
+  const minPrice = parseInt(document.getElementById('sMinPrice').value);
+  const maxPrice = parseInt(document.getElementById('sMaxPrice').value);
+  const minBeds  = document.getElementById('sMinBeds').value;
+  const maxBeds  = document.getElementById('sMaxBeds').value;
+  const noFee    = document.getElementById('sNoFee').checked;
+
+  if (!isNaN(minPrice)) filters.minPrice = minPrice;
+  if (!isNaN(maxPrice)) filters.maxPrice = maxPrice;
+  if (minBeds !== '') filters.minBedrooms = parseInt(minBeds);
+  if (maxBeds !== '') filters.maxBedrooms = parseInt(maxBeds);
+  if (noFee) filters.noFee = true;
+
+  const availAfter  = document.getElementById('sAvailAfter').value;
+  const availBefore = document.getElementById('sAvailBefore').value;
+  if (availAfter)  filters.availableAfter  = availAfter;
+  if (availBefore) filters.availableBefore = availBefore;
+
+  const areas = [...document.querySelectorAll('#areaGrid input:checked')].map(i => i.value);
+  if (areas.length) filters.areas = areas;
+
+  const amenities = [...document.querySelectorAll('#amenityGrid input:checked')].map(i => i.value);
+  if (amenities.length) filters.amenities = amenities;
+
+  const payload = { name, filters };
+  const url    = editingSearchId ? `/api/searches/${editingSearchId}` : '/api/searches';
+  const method = editingSearchId ? 'PUT' : 'POST';
+
+  try {
+    const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error('Save failed');
+    await fetchSearches();
+    renderSidebar();
+    populateFilterDropdowns();
+    showView('new');
+    toast(editingSearchId ? 'Search updated' : '✓ Search saved');
+  } catch (e) {
+    toast('Error: ' + e.message, true);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Footer
+// ---------------------------------------------------------------------------
+function updateFooter() {
+  const dot  = document.getElementById('statusDot');
+  const text = document.getElementById('statusText');
+  const stats = document.getElementById('statsText');
+
+  if (monStatus.running) {
+    dot.className = 'pulse';
+    text.textContent = 'Running…';
+  } else if (monStatus.lastRun) {
+    dot.className = 'pulse idle';
+    const last = new Date(monStatus.lastRun).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const next = monStatus.nextRun ? new Date(monStatus.nextRun).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—';
+    text.innerHTML = `Last checked: <strong>${last}</strong> · Next: <strong>${next}</strong>`;
+  } else {
+    dot.className = 'pulse idle';
+    text.textContent = 'Not yet run';
+  }
+
+  const newCount = results.filter(r => !r.dismissed).length;
+  stats.innerHTML = newCount ? `<strong style="color:var(--accent)">${newCount} new</strong>` : `${results.length} total`;
+}
+
+// ---------------------------------------------------------------------------
+// Toast
+// ---------------------------------------------------------------------------
+let toastTimer;
+function toast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.background = isError ? 'var(--red)' : 'var(--text)';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ---------------------------------------------------------------------------
+// Escape
+// ---------------------------------------------------------------------------
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ---------------------------------------------------------------------------
+// Map
+// ---------------------------------------------------------------------------
+const GMAPS_KEY  = 'AIzaSyBNFfepmP0Idf5OBORR1g2oWkQE_-PM0VU';
+let mapActiveView = null; // 'new' | 'all' | 'detail' | null
+let gMap          = null;
+let gInfoWindow   = null;
+let mapMarkers    = [];
+let geocodeCache  = JSON.parse(localStorage.getItem('gmGeocodeCache') || '{}');
+
+function closeMap() {
+  if (!mapActiveView) return;
+  document.getElementById('mapContainer').classList.remove('visible');
+  document.querySelectorAll('.map-toggle-btn').forEach(b => {
+    b.classList.remove('active');
+    b.textContent = '🗺 Map';
+  });
+  mapActiveView = null;
+}
+
+function toggleMap(view) {
+  if (mapActiveView === view) { closeMap(); return; }
+
+  mapActiveView = view;
+  document.getElementById('mapContainer').classList.add('visible');
+  document.querySelectorAll('.map-toggle-btn').forEach(b => {
+    b.classList.remove('active');
+    b.textContent = '🗺 Map';
+  });
+  const btn = document.getElementById(`mapBtn-${view}`);
+  if (btn) { btn.classList.add('active'); btn.textContent = '📋 List'; }
+
+  _gmReady.then(() => {
+    if (!gMap) initGoogleMap();
+    else { google.maps.event.trigger(gMap, 'resize'); renderMap(); }
+  });
+}
+
+function initGoogleMap() {
+  gMap = new google.maps.Map(document.getElementById('map'), {
+    center: { lat: 40.726, lng: -73.994 },
+    zoom: 13,
+    mapId: 'DEMO_MAP_ID',
+    mapTypeControl: false,
+    streetViewControl: false,
+    fullscreenControl: true,
+    zoomControl: true,
+    zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_CENTER },
+    clickableIcons: false,
+  });
+  gInfoWindow = new google.maps.InfoWindow({ maxWidth: 290 });
+  renderMap();
+}
+
+function getVisibleListings() {
+  if (mapActiveView === 'all') {
+    const searchFilter = document.getElementById('allFilterSearch').value;
+    const sortVal      = document.getElementById('allFilterSort').value;
+    let filtered = [...results];
+    if (searchFilter) filtered = filtered.filter(r => r.searchId === searchFilter);
+    return sortResults(filtered, sortVal);
+  }
+  if (mapActiveView === 'detail' && currentSearchDetail) {
+    return results
+      .filter(r => r.searchId === currentSearchDetail.id)
+      .sort((a, b) => new Date(b.foundAt) - new Date(a.foundAt));
+  }
+  // default: 'new'
+  const searchFilter  = document.getElementById('filterSearch').value;
+  const showDismissed = document.getElementById('showDismissed').checked;
+  const sortVal       = document.getElementById('filterSort').value;
+  let filtered = results.filter(r => !r.dismissed || showDismissed);
+  if (searchFilter) filtered = filtered.filter(r => r.searchId === searchFilter);
+  return sortResults(filtered, sortVal);
+}
+
+async function renderMap() {
+  if (!gMap) return;
+  mapMarkers.forEach(m => { m.map = null; });
+  mapMarkers = [];
+  gInfoWindow.close();
+
+  const listings = getVisibleListings();
+  const bounds   = new google.maps.LatLngBounds();
+  let   hasAny   = false;
+
+  for (const l of listings) {
+    const coords = await geocodeAddress(l.address, l.neighborhood);
+    if (!coords) continue;
+
+    const pos   = { lat: coords[0], lng: coords[1] };
+    const color = l.aiFlag === 'must-see'  ? '#d97706' :
+                  l.aiFlag === 'important' ? '#2563eb' :
+                  l.noFee                 ? '#16a34a' : '#6b7280';
+    const label = `$${Math.round((l.price || 0) / 1000)}k`;
+
+    const pinEl = document.createElement('div');
+    pinEl.className = 'gm-pin';
+    pinEl.innerHTML = `<div class="pin-bubble" style="background:${color}">${label}</div><div class="pin-tail" style="border-top-color:${color}"></div>`;
+
+    const marker = new google.maps.marker.AdvancedMarkerElement({
+      map: gMap,
+      position: pos,
+      content: pinEl,
+      title: l.address,
+    });
+
+    const beds   = l.bedrooms === 0 ? 'Studio' : `${l.bedrooms}BR`;
+    const baths  = `${l.bathrooms}BA`;
+    const avail  = l.availableAt ? `<div class="iw-avail">📅 Available ${l.availableAt}</div>` : '';
+    const noFeeTag = l.noFee
+      ? `<span class="iw-tag green">✓ No fee</span>`
+      : `<span class="iw-tag">Has fee</span>`;
+    const sqftTag  = l.sqft    ? `<span class="iw-tag">${l.sqft.toLocaleString()} sqft</span>` : '';
+    const moTag    = l.monthsFree ? `<span class="iw-tag yellow">${l.monthsFree} mo free</span>` : '';
+
+    const notionBtn = l.savedToNotion
+      ? `<span class="iw-tag green" style="padding:6px 12px">✓ Saved to Notion</span>`
+      : `<button class="iw-notion-btn" onclick="saveToNotionFromMap('${l.id}')">Save to Notion</button>`;
+
+    const iwContent = `
+      <div class="iw-card">
+        <div class="iw-price" style="color:${color}">$${(l.price || 0).toLocaleString()}<span class="iw-mo">/mo</span></div>
+        <div class="iw-addr">${l.address}</div>
+        <div class="iw-hood">${l.neighborhood}</div>
+        <div class="iw-tags">
+          ${noFeeTag}
+          <span class="iw-tag">${beds} / ${baths}</span>
+          ${sqftTag}${moTag}
+        </div>
+        ${avail}
+        <div class="iw-actions">
+          <a class="iw-link" href="${l.url}" target="_blank" rel="noopener">StreetEasy ↗</a>
+          ${notionBtn}
+        </div>
+      </div>`;
+
+    marker.addListener('click', () => {
+      gInfoWindow.setContent(iwContent);
+      gInfoWindow.open(gMap, marker);
+    });
+
+    mapMarkers.push(marker);
+    bounds.extend(pos);
+    hasAny = true;
+  }
+
+  if (hasAny) gMap.fitBounds(bounds, { top: 60, right: 50, bottom: 50, left: 50 });
+}
+
+async function geocodeAddress(address, neighborhood) {
+  const cacheKey = address;
+  if (geocodeCache[cacheKey]) return geocodeCache[cacheKey];
+
+  const query = encodeURIComponent(`${address}, ${neighborhood}, New York, NY`);
+  try {
+    const res  = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${query}&key=${GMAPS_KEY}`);
+    const data = await res.json();
+    if (data.results?.length) {
+      const loc    = data.results[0].geometry.location;
+      const coords = [loc.lat, loc.lng];
+      geocodeCache[cacheKey] = coords;
+      localStorage.setItem('gmGeocodeCache', JSON.stringify(geocodeCache));
+      return coords;
+    }
+  } catch {}
+  return null;
+}
+
+async function scoreAll() {
+  const btn = document.getElementById('scoreAllBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Scoring…';
+  try {
+    const res  = await fetch('/api/results/score-all', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    await fetchResults();
+    renderNewListings();
+    renderAllListings();
+    if (mapActiveView) renderMap();
+    toast(`✓ Scored ${data.scored} listings — ${data.mustSee} must-see, ${data.important} important`);
+  } catch (e) {
+    toast('Scoring error: ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ Score All';
+  }
+}
+
+async function saveToNotionFromMap(id) {
+  const btn = document.querySelector(`.iw-notion-btn[onclick="saveToNotionFromMap('${id}')"]`);
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    const res  = await fetch(`/api/results/${id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed');
+    const item = results.find(r => r.id === id);
+    if (item) item.savedToNotion = true;
+    if (btn) btn.replaceWith(Object.assign(document.createElement('span'), { className: 'iw-tag green', style: 'padding:6px 12px', textContent: '✓ Saved to Notion' }));
+    renderNewListings();
+    renderAllListings();
+    toast('✓ Saved to Notion');
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save to Notion'; }
+    toast('Error: ' + e.message, true);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+init();
+</script>
+</body>
+</html>
