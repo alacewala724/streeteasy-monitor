@@ -390,23 +390,94 @@
   .iw-notion-btn:hover { opacity: .8; }
   .iw-notion-btn:disabled { opacity: .5; cursor: default; }
 
-  @media (max-width: 640px) {
-    aside { width: 180px; }
-    .card-price { font-size: 18px; }
+  /* ── Hamburger / sidebar close ── */
+  .hamburger { display: none; font-size: 20px; padding: 6px 10px; line-height: 1; flex-shrink: 0; }
+  .sidebar-close {
+    display: none;
+    position: absolute; top: 10px; right: 10px;
+    background: none; border: none; font-size: 20px; cursor: pointer;
+    color: var(--muted); padding: 4px 8px; line-height: 1;
+  }
+  aside { position: relative; }
+
+  /* ── Sidebar backdrop ── */
+  #sidebarBackdrop {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.45);
+    z-index: 15;
+  }
+  body.sidebar-open #sidebarBackdrop { display: block; }
+
+  /* ── Map close button ── */
+  .map-close-btn {
+    position: absolute; top: 12px; right: 12px; z-index: 10;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 8px 14px;
+    font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,.18);
+  }
+
+  /* ── Button label/icon toggle ── */
+  .btn-icon { display: none; }
+
+  /* ── Mobile breakpoint: 768px ── */
+  @media (max-width: 768px) {
+    .hamburger { display: flex; align-items: center; }
+    .sidebar-close { display: block; }
+
+    aside {
+      position: fixed !important;
+      left: -280px;
+      top: 0; height: 100vh;
+      width: 260px !important;
+      z-index: 20;
+      transition: left .25s ease;
+    }
+    body.sidebar-open aside { left: 0; }
+
+    .sidebar-item { padding: 12px 16px; font-size: 14px; }
+
+    .row { flex-direction: column; }
+
+    .btn { padding: 9px 14px; }
+    .card-actions .btn { padding: 7px 12px; font-size: 13px; }
+
+    .field input, .field select { padding: 10px 12px; }
+    .checkbox-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+
+    main { padding: 12px; }
+    .card-price { font-size: 20px; }
+  }
+
+  /* ── Small mobile: 480px ── */
+  @media (max-width: 480px) {
+    .btn-label { display: none; }
+    .btn-icon { display: inline; }
+
+    header { gap: 6px; padding: 0 10px; }
+    header h1 { font-size: 14px; }
+
+    .filter-bar { flex-direction: column; align-items: stretch; }
+    .filter-bar select { width: 100%; }
+    .map-toggle-btn { margin-left: 0 !important; width: 100%; }
   }
 </style>
 </head>
 <body>
 
 <header>
+  <button class="btn hamburger" id="hamburgerBtn" onclick="toggleSidebar()">☰</button>
   <h1>🏠 StreetEasy <span>Monitor</span></h1>
-  <button class="btn" id="runNowBtn" onclick="runNow()">Run Now</button>
-  <button class="btn" id="scoreAllBtn" onclick="scoreAll()">✨ Score All</button>
-  <button class="btn primary" onclick="showView('add')">+ Add Search</button>
+  <button class="btn" id="runNowBtn" onclick="runNow()"><span class="btn-label">Run Now</span><span class="btn-icon">▶</span></button>
+  <button class="btn" id="scoreAllBtn" onclick="scoreAll()"><span class="btn-label">✨ Score All</span><span class="btn-icon">✨</span></button>
+  <button class="btn primary" onclick="showView('add')"><span class="btn-label">+ Add Search</span><span class="btn-icon">+</span></button>
 </header>
 
 <div class="layout">
+  <div id="sidebarBackdrop" onclick="closeSidebar()"></div>
   <aside id="sidebar">
+    <button class="sidebar-close" onclick="closeSidebar()">✕</button>
     <div class="sidebar-section">Views</div>
     <div class="sidebar-item active" data-view="new" onclick="showView('new')">
       🆕 New Listings
@@ -481,7 +552,10 @@
     </div>
 
     <!-- Shared map overlay (covers main when active) -->
-    <div id="mapContainer"><div id="map" style="height:100%"></div></div>
+    <div id="mapContainer">
+      <button class="map-close-btn" onclick="closeMap()">✕ Close</button>
+      <div id="map" style="height:100%"></div>
+    </div>
 
     <!-- Add search view -->
     <div class="view" id="view-add">
@@ -656,9 +730,16 @@ function renderSidebar() {
 }
 
 // ---------------------------------------------------------------------------
+// Sidebar (mobile)
+// ---------------------------------------------------------------------------
+function toggleSidebar() { document.body.classList.toggle('sidebar-open'); }
+function closeSidebar()  { document.body.classList.remove('sidebar-open'); }
+
+// ---------------------------------------------------------------------------
 // Views
 // ---------------------------------------------------------------------------
 function showView(name) {
+  closeSidebar();
   closeMap();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.sidebar-item[data-view]').forEach(i => i.classList.remove('active'));
@@ -674,6 +755,7 @@ function showView(name) {
 }
 
 function showSearchDetail(id) {
+  closeSidebar();
   closeMap();
   currentSearchDetail = searches.find(s => s.id === id);
   if (!currentSearchDetail) return;
